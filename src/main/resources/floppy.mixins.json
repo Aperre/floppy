@@ -1,0 +1,15 @@
+{
+  "required": true,
+  "minVersion": "0.8.5",
+  "package": "dev.aqpe.floppy.mixin",
+  "plugin": "dev.aqpe.floppy.mixin.FishMixinPlugin",
+  "compatibilityLevel": "JAVA_17",
+  "mixins": [
+    "AbstractFishMixin",
+    "intermediary.EntityLevelAccessor",
+    "intermediary.IntermediaryFishMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

@@ -11,123 +11,35 @@ permissions:
   contents: read
 
 jobs:
-  build-fabric:
-    name: Fabric - Minecraft ${{ matrix.supported_versions }}
+  build:
     runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - minecraft_version: "1.21.1"
-            fabric_minecraft_version_range: ">=1.21.1 <1.21.9"
-            supported_versions: "1.21.1-1.21.8"
-            java_version: "21"
-          - minecraft_version: "1.21.10"
-            fabric_minecraft_version_range: ">=1.21.10 <1.21.12"
-            supported_versions: "1.21.10-1.21.11"
-            java_version: "21"
-          - minecraft_version: "26.1.2"
-            fabric_minecraft_version_range: ">=26.1 <26.4"
-            supported_versions: "26.1-26.3"
-            java_version: "25"
     steps:
       - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-          fetch-tags: true
       - uses: actions/setup-java@v4
         with:
-          java-version: ${{ matrix.java_version }}
+          java-version: "25"
           distribution: temurin
       - uses: gradle/actions/setup-gradle@v4
       - run: chmod +x ./gradlew
-      - name: Read mod version
-        id: version
-        run: |
-          mod_version=$(grep '^mod_version=' gradle.properties | cut -d= -f2 | tr -d '\r')
-          echo "mod_version=${mod_version}" >> "$GITHUB_OUTPUT"
-      - name: Build Fabric
-        run: |
-          ./gradlew :fabric:build -Pfabric_only=true \
-            "-Pminecraft_version=${{ matrix.minecraft_version }}" \
-            "-Pfabric_minecraft_version_range=${{ matrix.fabric_minecraft_version_range }}"
-      - name: Name distributable
-        run: cp "fabric/build/libs/floppy-${{ steps.version.outputs.mod_version }}-fabric.jar" "floppy-${{ steps.version.outputs.mod_version }}-fabric-mc${{ matrix.supported_versions }}.jar"
+      - run: ./gradlew build
       - uses: actions/upload-artifact@v4
         with:
-          name: floppy-${{ steps.version.outputs.mod_version }}-fabric-mc${{ matrix.supported_versions }}
-          path: floppy-${{ steps.version.outputs.mod_version }}-fabric-mc${{ matrix.supported_versions }}.jar
-          if-no-files-found: error
-
-  build-neoforge:
-    name: NeoForge - Minecraft ${{ matrix.supported_versions }}
-    runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - minecraft_version: "1.21.1"
-            minecraft_version_range: "[1.21.1,1.21.9)"
-            neo_version: "21.1.265"
-            neo_version_range: "[21.1.265,21.9)"
-            supported_versions: "1.21.1-1.21.8"
-            java_version: "21"
-          - minecraft_version: "1.21.10"
-            minecraft_version_range: "[1.21.10,1.21.12)"
-            neo_version: "21.10.64"
-            neo_version_range: "[21.10.64,21.12)"
-            supported_versions: "1.21.10-1.21.11"
-            java_version: "21"
-          - minecraft_version: "26.1.2"
-            minecraft_version_range: "[26.1,26.4)"
-            neo_version: "26.1.2.128"
-            neo_version_range: "[26.1.0.0-alpha.1,26.4)"
-            supported_versions: "26.1-26.3"
-            java_version: "25"
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-          fetch-tags: true
-      - uses: actions/setup-java@v4
-        with:
-          java-version: ${{ matrix.java_version }}
-          distribution: temurin
-      - uses: gradle/actions/setup-gradle@v4
-      - run: chmod +x ./gradlew
-      - name: Read mod version
-        id: version
-        run: |
-          mod_version=$(grep '^mod_version=' gradle.properties | cut -d= -f2 | tr -d '\r')
-          echo "mod_version=${mod_version}" >> "$GITHUB_OUTPUT"
-      - name: Build NeoForge
-        run: |
-          ./gradlew :neoforge:build \
-            "-Pminecraft_version=${{ matrix.minecraft_version }}" \
-            "-Pminecraft_version_range=${{ matrix.minecraft_version_range }}" \
-            "-Pneo_version=${{ matrix.neo_version }}" \
-            "-Pneo_version_range=${{ matrix.neo_version_range }}"
-      - name: Name distributable
-        run: cp "neoforge/build/libs/floppy-${{ steps.version.outputs.mod_version }}-neoforge.jar" "floppy-${{ steps.version.outputs.mod_version }}-neoforge-mc${{ matrix.supported_versions }}.jar"
-      - uses: actions/upload-artifact@v4
-        with:
-          name: floppy-${{ steps.version.outputs.mod_version }}-neoforge-mc${{ matrix.supported_versions }}
-          path: floppy-${{ steps.version.outputs.mod_version }}-neoforge-mc${{ matrix.supported_versions }}.jar
+          name: floppy
+          path: build/libs/floppy-*.jar
           if-no-files-found: error
 
   publish:
     name: Publish GitHub release
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [build-fabric, build-neoforge]
+    needs: build
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
       - uses: actions/download-artifact@v4
         with:
+          name: floppy
           path: release-assets
-          pattern: floppy-*
-          merge-multiple: true
       - uses: softprops/action-gh-release@v2
         with:
           files: release-assets/*.jar
