@@ -4,7 +4,7 @@ Floppy helps stranded fish flop back to water. It adds a small horizontal push t
 
 ## Install
 
-Use **one copy** of `floppy-1.1.0.jar` on the server. Remove any older Floppy jar first. Players can join without installing Floppy.
+Use **one copy** of `floppy-1.2.0.jar` on the server. Remove any older Floppy jar first. Players can join without installing Floppy.
 
 | Server | Folder | Minimum requirement |
 | --- | --- | --- |
