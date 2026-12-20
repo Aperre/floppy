@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "id": "floppy",
+  "version": "${version}",
+  "name": "Floppy",
+  "description": "Helps stranded fish flop back to nearby water.",
+  "authors": ["Ape"],
+  "contact": {
+    "sources": "https://github.com/Aperre/floppy"
+  },
+  "license": "MIT",
+  "icon": "icon.png",
+  "environment": "server",
+  "mixins": ["floppy.mixins.json"],
+  "depends": {
+    "fabricloader": ">=${fabricLoader}",
+    "minecraft": ["${fabricMinecraft}", "${fabricModern}"],
+    "java": ">=21"
+  }
+}

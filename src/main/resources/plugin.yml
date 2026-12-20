@@ -1,0 +1,6 @@
+name: Floppy
+version: '${version}'
+main: dev.aqpe.floppy.FloppyPlugin
+api-version: '1.21'
+author: Ape
+description: Helps stranded fish flop back to nearby water.

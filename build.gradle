@@ -1,71 +1,95 @@
 plugins {
-    id "architectury-plugin" version "${architectury_plugin_version}"
-    id "dev.architectury.loom" version "${loom_version}" apply false
-    id "net.neoforged.moddev" version "2.0.148" apply false
-    id "com.gradleup.shadow" version "9.6.1" apply false
+    id "dev.architectury.loom" version "1.17.493"
 }
 
-def modernMinecraft = minecraft_version.startsWith("26.")
+group = "dev.aqpe.floppy"
+version = mod_version
 
-architectury {
-    minecraft = minecraft_version
-}
-
-subprojects {
-    // NeoForge 26.x is built with ModDevGradle instead of Architectury Loom:
-    // Loom 1.17 cannot read the new NeoForge userdev/binpatcher format.
-    if (!(project.name == "neoforge" && modernMinecraft)) {
-        apply plugin: "dev.architectury.loom"
-
-        loom {
-            silentMojangMappingsLicense()
-
-            if (modernMinecraft) {
-                // Minecraft 26.x is shipped deobfuscated, so the mod is compiled
-                // and packaged against the named (Mojang) namespace directly.
-                productionNamespace = "named"
-                noIntermediateMappings()
-            }
+repositories {
+    mavenCentral()
+    maven {
+        url = "https://hub.spigotmc.org/nexus/content/repositories/snapshots/"
+        content { includeGroup "org.spigotmc" }
+    }
+    maven {
+        url = "https://maven.neoforged.net/releases/"
+        content {
+            includeGroup "net.neoforged.fancymodloader"
+            includeGroup "net.neoforged"
         }
     }
 }
 
-allprojects {
-    apply plugin: "java"
-    apply plugin: "architectury-plugin"
+loom {
+    silentMojangMappingsLicense()
+}
 
-    group "me.shedaniel"
-    base {
-        archivesName = rootProject.name
+dependencies {
+    // Compile against the oldest supported game and APIs. Loom supplies the
+    // intermediary names still used by Fabric on obfuscated Minecraft.
+    minecraft "com.mojang:minecraft:${minecraft_baseline}"
+    mappings loom.officialMojangMappings()
+    modImplementation "net.fabricmc:fabric-loader:0.20.1"
+    compileOnly("org.spigotmc:spigot-api:${minecraft_baseline}-R0.1-SNAPSHOT") { transitive = false }
+    compileOnly("net.neoforged.fancymodloader:loader:4.0.24") { transitive = false }
+    compileOnly "net.neoforged:mergetool:2.0.0:api@jar"
+
+    testImplementation platform("org.junit:junit-bom:5.13.4")
+    testImplementation "org.junit.jupiter:junit-jupiter"
+    testRuntimeOnly "org.junit.platform:junit-platform-launcher"
+}
+
+// Minecraft and FML need JDK 21+. Emit bytecode understood by Mixin
+// 0.8.5 on the earliest Java 21-capable Fabric Loader.
+java.disableAutoTargetJvm()
+tasks.withType(JavaCompile).configureEach {
+    options.release = 17
+    options.encoding = "UTF-8"
+}
+
+processResources {
+    def metadata = [
+        version: project.version,
+        fabricLoader: fabric_loader_min,
+        fabricMinecraft: ">=${minecraft_baseline} <=${minecraft_last_1_21}",
+        fabricModern: ">=26.1 <=${minecraft_latest}",
+        minecraftRange: "[${minecraft_baseline},${minecraft_last_1_21}],[26.1,${minecraft_latest}]"
+    ]
+    inputs.properties(metadata)
+    filesMatching(["fabric.mod.json", "META-INF/*.toml", "plugin.yml"]) {
+        expand(metadata)
     }
-    version = rootProject.mod_version
+}
 
-    repositories {
-        maven { url "https://maven.neoforged.net/releases/" }
-        maven { url "https://maven.terraformersmc.com/releases" }
-        maven { url "https://repo.spongepowered.org/repository/maven-public/" }
+// Only the intermediary adapters need remapping. All other loaders (and
+// Fabric on 26.x) use Mojang names, including on the production server.
+jar {
+    destinationDirectory = layout.buildDirectory.dir("intermediates")
+    archiveClassifier = "named"
+}
+
+remapJar {
+    destinationDirectory = layout.buildDirectory.dir("intermediates")
+    archiveClassifier = "intermediary"
+}
+
+def intermediaryClasses = "dev/aqpe/floppy/mixin/intermediary/**"
+def universalJar = tasks.register("universalJar", Jar) {
+    dependsOn remapJar
+    from(sourceSets.main.output) { exclude intermediaryClasses }
+    from(remapJar.archiveFile.map { zipTree(it) }) { include intermediaryClasses }
+    from("LICENSE.md")
+    manifest {
+        attributes("MixinConfigs": "floppy.mixins.json",
+                   "paperweight-mappings-namespace": "mojang")
     }
+}
 
-    java {
-        toolchain {
-            // Minecraft 26.x requires Java 25 at runtime. Keep the emitted
-            // bytecode at Java 21 below so the same sources can still build for
-            // 1.21.x.
-            languageVersion = JavaLanguageVersion.of(modernMinecraft ? 25 : 21)
-        }
-    }
+assemble.dependsOn universalJar
 
-    tasks.withType(JavaCompile) {
-        options.encoding = "UTF-8"
-        options.release = modernMinecraft ? 25 : 21
-    }
-
-    tasks.withType(ProcessResources) {
-        def mixinJavaVersion = modernMinecraft ? "25" : "21"
-        inputs.property "mixin_java_version", mixinJavaVersion
-
-        filesMatching("floppy.mixins.json") {
-            expand(java_version: mixinJavaVersion)
-        }
-    }
+test {
+    useJUnitPlatform()
+    def distribution = universalJar.flatMap { it.archiveFile }
+    inputs.file(distribution)
+    systemProperty "floppy.jar", distribution.get().asFile
 }
