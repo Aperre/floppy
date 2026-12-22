@@ -16,11 +16,11 @@ public final class FloppyPlugin extends JavaPlugin implements Listener {
         getServer().getPluginManager().registerEvents(this, this);
     }
 
-    // Water animals lose air once per tick on land. Ignore air refills and
-    // the reset after drowning damage so a fish gets at most one push.
+    // Air loss runs before the vanilla jump. Steer only on the ground so
+    // airborne fish keep their momentum between flops.
     @EventHandler
     public void onAirChange(EntityAirChangeEvent event) {
-        if (!(event.getEntity() instanceof Fish fish) || fish.isInWater()
+        if (!(event.getEntity() instanceof Fish fish) || !fish.isOnGround() || fish.isInWater()
                 || event.getAmount() >= fish.getRemainingAir()) return;
 
         World world = fish.getWorld();
@@ -29,6 +29,6 @@ public final class FloppyPlugin extends JavaPlugin implements Listener {
                 (x, y, z) -> y >= world.getMinHeight() && y < world.getMaxHeight()
                         && world.isChunkLoaded(x >> 4, z >> 4)
                         && world.getBlockAt(x, y, z).getType() == Material.WATER,
-                (dx, dz) -> fish.setVelocity(fish.getVelocity().add(new Vector(dx, 0, dz))));
+                (dx, dz) -> fish.setVelocity(new Vector(dx, fish.getVelocity().getY(), dz)));
     }
 }

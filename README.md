@@ -1,10 +1,13 @@
 # Floppy
 
-Floppy helps stranded fish flop back to water. It adds a small horizontal push toward the closest water block within five blocks on X and Z and two blocks on Y. Vanilla still controls the jump. Modded fish that extend `AbstractFish` get the same behavior.
+Floppy aims each stranded fish's jump toward nearby water. It searches up to five blocks along X and Z and two blocks vertically. Each flop covers about a block on flat ground, with shorter hops near the bank. Minecraft controls the jump height and timing. If no water is in range, the fish flops normally. Fish aim straight at the water and can still get stuck behind obstacles.
 
 ## Install
 
-Use **one copy** of `floppy-1.2.0.jar` on the server. Remove any older Floppy jar first. Players can join without installing Floppy.
+Remove older Floppy jars before installing `floppy-1.2.0-fix.jar`. Restart the game or server after replacing the jar.
+
+- **Singleplayer or Open to LAN** — Put the jar in the host's Fabric, NeoForge or Forge instance under `mods/`. Guests do not need it.
+- **Dedicated server** — Install one copy in the server folder listed below. Players can join without Floppy. A client installation alone cannot change fish on a remote server.
 
 | Server | Folder | Minimum requirement |
 | --- | --- | --- |
@@ -46,28 +49,24 @@ Run `./gradlew clean build` with JDK 25 (`.\gradlew.bat clean build` on Windows)
 
 For a development server, run `./gradlew runServer`. To use the VS Code server launcher, run `./gradlew configureLaunch` first.
 
-The build compiles against 1.21.1. On Fabric 1.21.x, Loom remaps the fish mixin and an accessor for the world field, which stays stable across the 1.21.9 method rename. Forge, NeoForge and Fabric 26.x use Mojang names. The mixin follows the 1.21.11 package move and runs at the end of `AbstractFish.aiStep`. Spigot and Paper use Bukkit's air-loss event to identify stranded fish.
+The build compiles against 1.21.1. On Fabric 1.21.x, Loom remaps the fish mixin and an accessor for the world field, which stays stable across the 1.21.9 method rename. Forge, NeoForge and Fabric 26.x use Mojang names. The mixin handles the 1.21.11 package move.
 
-### Live server check
+In `AbstractFish.aiStep`, Floppy replaces the random horizontal velocity just before `setOnGround(false)`. This happens once per flop, before Minecraft moves the fish. Fabric loads the mixin in both launch environments so it can run on the integrated server. Only the logical server changes velocity. Spigot and Paper steer grounded fish during Bukkit's air-loss event, before vanilla adds its random movement.
 
-In a disposable test world, run these commands from the server console. Wait for the forced chunk to load and each step to finish before reading the entity data. On Spigot, keep a player near the fish so the server ticks them. For a playerless test server, setting `entity-activation-range.animals` to `0` in the test world's Spigot settings also works.
+### Test in Minecraft Java 1.21.1
+
+Copy the entire [floppy_test folder](tests/floppy_test) into a **disposable** world's `datapacks/` folder. The test replaces blocks from `0 197 0` through `24 204 24` in the Overworld. With commands enabled, run the following in that world. Wait for the terrain to load after teleporting.
 
 ```text
-tick freeze
-forceload add 0 0
-fill 0 149 0 15 149 15 stone
-setblock 9 150 7 water
-summon cod 7.5 150.5 7.5 {NoGravity:1b,Tags:["steer"]}
-tick step 1
-data get entity @e[tag=steer,limit=1] Motion
-summon cod 7.5 150 10.5 {OnGround:1b,Tags:["flop"]}
-tick step 3
-data get entity @e[tag=flop,limit=1] Pos
-tick unfreeze
-forceload remove 0 0
+/reload
+/gamemode spectator
+/tp 12 210 12
+/function floppy_test:start
 ```
 
-The first cod should move east with X velocity `0.005` on a modded server or about `0.00455` after drag on Bukkit. The second cod should bounce above Y 150. This exercises the fish tick itself, including the water lookup and velocity update.
+The test spawns two cod, a salmon, a pufferfish and a tropical fish on dry stone around a recessed pool. One cod starts diagonally from the corner. Look for two `PASS` messages in chat. The first checks that all five fish left the ground and moved closer on their first jump. The second checks that all five occupy water blocks after 80 ticks (four seconds).
+
+On Spigot, the diagonal cod sometimes needs another hop. If only the second check fails, watch whether it reaches the pool over the next second. In tests on Spigot 1.21.1, the slowest arrival took 95 ticks.
 
 ## License
 

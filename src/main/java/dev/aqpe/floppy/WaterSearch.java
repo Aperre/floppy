@@ -5,6 +5,7 @@ import java.util.Comparator;
 import java.util.List;
 
 public final class WaterSearch {
+    private static final double FLOP_SPEED = 0.16;
     private static final List<Offset> OFFSETS = offsets();
 
     @FunctionalInterface
@@ -13,8 +14,8 @@ public final class WaterSearch {
     }
 
     @FunctionalInterface
-    public interface Push {
-        void add(double x, double z);
+    public interface HorizontalVelocity {
+        void set(double x, double z);
     }
 
     private record Offset(int x, int y, int z) {
@@ -38,7 +39,7 @@ public final class WaterSearch {
         return List.copyOf(offsets);
     }
 
-    public static void steer(double x, double y, double z, Water water, Push push) {
+    public static void steer(double x, double y, double z, Water water, HorizontalVelocity velocity) {
         int blockX = (int) Math.floor(x);
         int blockY = (int) Math.floor(y);
         int blockZ = (int) Math.floor(z);
@@ -48,13 +49,14 @@ public final class WaterSearch {
             int wz = blockZ + offset.z;
             if (!water.at(wx, wy, wz)) continue;
 
-            // Normalize in 3D before dropping Y, just like the vanilla Vec3 calculation.
             double dx = wx + 0.5 - x;
-            double dy = wy + 0.5 - y;
             double dz = wz + 0.5 - z;
-            double length = Math.sqrt(dx * dx + dy * dy + dz * dz);
-            if (length >= 1.0e-4 && (dx != 0 || dz != 0)) {
-                push.add(0.005 * dx / length, 0.005 * dz / length);
+            double distance = Math.hypot(dx, dz);
+            if (distance > 0) {
+                // With air drag a vanilla flop travels about six times its
+                // initial speed. Shorten the last hop over a narrow pool.
+                double speed = Math.min(FLOP_SPEED, distance / 6);
+                velocity.set(speed * dx / distance, speed * dz / distance);
             }
             return;
         }

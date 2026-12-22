@@ -1,15 +1,20 @@
 package dev.aqpe.floppy;
 
+import com.google.gson.JsonParser;
 import org.junit.jupiter.api.Test;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.tree.AnnotationNode;
 import org.objectweb.asm.tree.ClassNode;
+import org.objectweb.asm.tree.MethodInsnNode;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.gen.Accessor;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.util.Annotations;
 
 import java.io.IOException;
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.jar.JarFile;
 
@@ -17,6 +22,38 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 
 class UniversalJarTest {
+    @Test
+    void vanillaTakeoffIsBetweenTheJumpImpulseAndMovement() throws IOException {
+        var fish = new ClassNode();
+        new ClassReader("net.minecraft.world.entity.animal.AbstractFish").accept(fish, 0);
+        var step = fish.methods.stream().filter(m -> m.name.equals("aiStep") && m.desc.equals("()V"))
+                .findFirst().orElseThrow();
+
+        List<String> calls = new ArrayList<>();
+        for (var instruction : step.instructions) {
+            if (instruction instanceof MethodInsnNode call
+                    && (call.name.equals("setDeltaMovement") || call.name.equals("setOnGround")
+                    || call.name.equals("aiStep"))) {
+                calls.add(call.owner + "." + call.name + call.desc);
+            }
+        }
+        assertEquals(List.of(
+                fish.name + ".setDeltaMovement(Lnet/minecraft/world/phys/Vec3;)V",
+                fish.name + ".setOnGround(Z)V",
+                fish.superName + ".aiStep()V"), calls);
+    }
+
+    @Test
+    void fabricLoadsOnBothDedicatedAndIntegratedServers() throws IOException {
+        try (JarFile jar = new JarFile(System.getProperty("floppy.jar"));
+             var reader = new InputStreamReader(jar.getInputStream(jar.getJarEntry("fabric.mod.json")),
+                     StandardCharsets.UTF_8)) {
+            var metadata = JsonParser.parseReader(reader).getAsJsonObject();
+            assertEquals("*", metadata.get("environment").getAsString());
+            assertEquals("floppy.mixins.json", metadata.getAsJsonArray("mixins").get(0).getAsString());
+        }
+    }
+
     @Test
     void shipsBothRuntimeNamespaces() throws IOException {
         try (JarFile jar = new JarFile(System.getProperty("floppy.jar"))) {
@@ -26,10 +63,10 @@ class UniversalJarTest {
                 assertNotNull(jar.getEntry(path), path);
             }
 
-            checkFish(readMixin(jar, "AbstractFishMixin"), "aiStep()V",
+            checkFish(readMixin(jar, "AbstractFishMixin"), "aiStep()V", "setOnGround",
                     "net.minecraft.world.entity.animal.AbstractFish",
                     "net.minecraft.world.entity.animal.fish.AbstractFish");
-            checkFish(readMixin(jar, "intermediary/IntermediaryFishMixin"), "method_6007()V",
+            checkFish(readMixin(jar, "intermediary/IntermediaryFishMixin"), "method_6007()V", "method_24830",
                     "net.minecraft.class_1422");
 
             ClassNode accessor = readMixin(jar, "intermediary/EntityLevelAccessor");
@@ -55,12 +92,17 @@ class UniversalJarTest {
         return names.stream().map(name -> name.replace('/', '.')).toList();
     }
 
-    private static void checkFish(ClassNode mixin, String method, String... classes) {
+    private static void checkFish(ClassNode mixin, String method, String takeoff, String... classes) {
         assertEquals(List.of(classes), targets(mixin));
         var handler = mixin.methods.stream().filter(m -> m.name.equals("floppy$steer")).findFirst().orElseThrow();
         var inject = Annotations.getVisible(handler, Inject.class);
         assertEquals(List.of(method), Annotations.getValue(inject, "method"));
         List<AnnotationNode> at = Annotations.getValue(inject, "at");
-        assertEquals("TAIL", Annotations.getValue(at.get(0)));
+        assertEquals(classes.length, at.size());
+        for (int i = 0; i < classes.length; i++) {
+            assertEquals("INVOKE", Annotations.getValue(at.get(i)));
+            assertEquals("L" + classes[i].replace('.', '/') + ";" + takeoff + "(Z)V",
+                    Annotations.getValue(at.get(i), "target"));
+        }
     }
 }

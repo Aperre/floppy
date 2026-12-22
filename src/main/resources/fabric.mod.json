@@ -10,7 +10,7 @@
   },
   "license": "MIT",
   "icon": "icon.png",
-  "environment": "server",
+  "environment": "*",
   "mixins": ["floppy.mixins.json"],
   "depends": {
     "fabricloader": ">=${fabricLoader}",

@@ -9,43 +9,50 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.fail;
 
 class WaterSearchTest {
-    private record Push(double x, double z) {}
+    private record Velocity(double x, double z) {}
 
-    private static Push steer(double x, double y, double z, WaterSearch.Water water) {
-        List<Push> pushes = new ArrayList<>();
-        WaterSearch.steer(x, y, z, water, (dx, dz) -> pushes.add(new Push(dx, dz)));
-        assertEquals(1, pushes.size());
-        return pushes.get(0);
+    private static Velocity steer(double x, double y, double z, WaterSearch.Water water) {
+        List<Velocity> velocities = new ArrayList<>();
+        WaterSearch.steer(x, y, z, water, (dx, dz) -> velocities.add(new Velocity(dx, dz)));
+        assertEquals(1, velocities.size());
+        return velocities.get(0);
     }
 
     @Test
     void prefersNearestWaterAndBreaksTiesInOriginalScanOrder() {
-        Push push = steer(0.5, 0.5, 0.5,
+        Velocity velocity = steer(0.5, 0.5, 0.5,
                 (x, y, z) -> y == 0 && (x == -5 || x == -1 || z == 1));
-        assertEquals(-0.005, push.x);
-        assertEquals(0, push.z);
+        assertEquals(-0.16, velocity.x);
+        assertEquals(0, velocity.z);
     }
 
     @Test
-    void includesCornersAndNormalizesBeforeDroppingVerticalMovement() {
-        Push push = steer(-0.5, 64.5, -0.5,
+    void reachesDiagonalCornersAtFullHorizontalSpeedEvenWithAHeightDifference() {
+        Velocity velocity = steer(-0.5, 64.5, -0.5,
                 (x, y, z) -> x == -6 && y == 66 && z == 4);
-        assertEquals(-0.025 / Math.sqrt(54), push.x, 1e-12);
-        assertEquals(0.025 / Math.sqrt(54), push.z, 1e-12);
+        assertEquals(-0.16 / Math.sqrt(2), velocity.x, 1e-12);
+        assertEquals(0.16 / Math.sqrt(2), velocity.z, 1e-12);
     }
 
     @Test
     void aimsForBlockCenterFromExactFishPosition() {
-        Push push = steer(0.75, 1.5, 0.5, (x, y, z) -> x == 1 && y == 1 && z == 1);
-        assertEquals(0.003, push.x, 1e-12);
-        assertEquals(0.004, push.z, 1e-12);
+        Velocity velocity = steer(0.75, 1.5, 0.5, (x, y, z) -> x == 1 && y == 1 && z == 1);
+        assertEquals(0.096, velocity.x, 1e-12);
+        assertEquals(0.128, velocity.z, 1e-12);
+    }
+
+    @Test
+    void shortensTheLastHopToAvoidOvershootingANarrowPool() {
+        Velocity velocity = steer(0.9, 64, 0.5, (x, y, z) -> x == 1 && y == 63 && z == 0);
+        assertEquals(0.1, velocity.x, 1e-12);
+        assertEquals(0, velocity.z);
     }
 
     @Test
     void ignoresWaterOutsideTheSearchBox() {
         WaterSearch.steer(0.5, 0.5, 0.5,
                 (x, y, z) -> Math.abs(x) > 5 || Math.abs(y) > 2 || Math.abs(z) > 5,
-                (dx, dz) -> fail("Unexpected push"));
+                (dx, dz) -> fail("Unexpected velocity"));
     }
 
     @Test
